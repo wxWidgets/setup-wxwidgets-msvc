@@ -29,16 +29,26 @@ jobs:
             ref: v3.3.4
             configuration: Release
             platform: x64
+            projects: core
           - name: wx 3.3 x64 Debug v143 C++20
             ref: v3.3.4
             configuration: Debug
             platform: x64
+            projects: core
             toolset: v143
             cxx-standard: 20
           - name: wx 3.2 Win32 Release
             ref: v3.2.12
             configuration: Release
             platform: Win32
+            projects: core
+          # Leave "projects" unspecified to build everything.
+          - name: wx 3.3 x64 DLL Release with everything
+            ref: v3.3.4
+            configuration: DLL Release
+            platform: x64
+            # The test project doesn't support DLL configurations.
+            no_test_program: true
 
     steps:
       - name: Check out the action
@@ -53,12 +63,23 @@ jobs:
           platform: ${{ matrix.platform }}
           toolset: ${{ matrix.toolset }}
           cxx-standard: ${{ matrix.cxx-standard }}
-          projects: core
+          projects: ${{ matrix.projects }}
           # Always build wxWidgets instead of using the cache from the
           # previous run, as this is what we want to test.
           cache-version: ${{ github.run_id }}-${{ github.run_attempt }}
 
+      # wxSTC is the only library requiring additional submodules, so check
+      # that it was built too when building everything.
+      - name: Check that wxSTC was built
+        if: ${{ !matrix.projects }}
+        shell: pwsh
+        run: |
+          if (!(Get-ChildItem -Path $env:WXWIN/lib -Recurse -Filter 'wxmsw*_stc.lib')) {
+            throw "wxSTC library not found."
+          }
+
       - name: Build and run test program
+        if: ${{ !matrix.no_test_program }}
         uses: ./.github/actions/run-test
         with:
           configuration: ${{ matrix.configuration }}

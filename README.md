@@ -49,7 +49,7 @@ used instead.
 | `platform` | `x64` | `wx_vc17.sln` platform, e.g. `x64` or `Win32`. |
 | `toolset` | latest | MSVC platform toolset, e.g. `v143`. |
 | `cxx-standard` | compiler default | C++ standard for building wxWidgets: `14`, `17`, `20` or `latest`. |
-| `projects` | all | Semicolon-separated list of `wx_vc17.sln` projects to build, e.g. `core;html`. |
+| `projects` | all | Semicolon-separated list of `wx_vc17.sln` projects to build, in lower case, e.g. `core;html`. |
 | `submodules` | see below | Space-separated list of wxWidgets submodules to check out. |
 | `extra-paths` | none | Newline-separated list of additional paths to cache, relative to wxWidgets directory. |
 | `path` | `../wxWidgets` | Directory to put wxWidgets in, outside of the workspace by default. |
@@ -86,10 +86,11 @@ third-party libraries it uses) requires defining `wxNO_NET_LIB`,
 
 ### `submodules`
 
-The default value is enough to build everything except wxSTC, which also needs
-`src/stc/scintilla` and `src/stc/lexilla` submodules. The submodules not
-existing in the version being built are skipped, so the default value can also
-be used with older wxWidgets versions.
+It is usually not necessary to change this list. Note that submodules needed
+to build wxSTC are added automatically if it is built, i.e. if `projects` is
+empty or contains `stc`. The submodules which don't exist in the version being
+built are silently skipped, so the same value can be used with both newer and
+older wxWidgets versions.
 
 ### `extra-paths`
 

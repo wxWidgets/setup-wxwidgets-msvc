@@ -39,14 +39,16 @@ inputs:
   projects:
     description: >
       Semicolon-separated list of wx_vc17.sln projects (e.g. "core;html") to
-      build together with their dependencies. Everything is built if empty.
+      build together with their dependencies. Project names must be in lower
+      case, as in the solution. Everything is built if empty.
     default: ''
   submodules:
     description: >
-      Space-separated list of wxWidgets submodules to check out, the default
-      one is enough to build everything except wxSTC (which also needs
-      src/stc/scintilla and src/stc/lexilla). The submodules which don't exist
-      in the version being built are silently skipped.
+      Space-separated list of wxWidgets submodules to check out. It is usually
+      not necessary to change this. Note that submodules needed to build wxSTC
+      are added automatically if it is built, i.e. if projects is empty or
+      contains "stc". The submodules which don't exist in the version being
+      built are silently skipped.
     default: >-
       src/zlib src/png src/jpeg src/tiff src/expat
       3rdparty/pcre 3rdparty/nanosvg 3rdparty/lunasvg 3rdparty/libwebp
@@ -185,6 +187,7 @@ runs:
         WX_REPO: ${{ inputs.repository }}
         WX_DIR: ${{ steps.setup.outputs.wxdir }}
         WX_SUBMODULES: ${{ inputs.submodules }}
+        WX_PROJECTS: ${{ inputs.projects }}
       run: |
         set -euo pipefail
 
@@ -198,6 +201,12 @@ runs:
         git remote add origin "https://github.com/$WX_REPO.git"
         git fetch -q --depth=1 origin "$WX_SHA"
         git checkout -q FETCH_HEAD
+
+        # wxSTC needs its own submodules, but check them out only if it's
+        # going to be built, as they're relatively big.
+        if [[ -z "$WX_PROJECTS" || ";$WX_PROJECTS;" == *";stc;"* ]]; then
+          WX_SUBMODULES+=" src/stc/scintilla src/stc/lexilla"
+        fi
 
         # Only use the submodules existing in this version, e.g. 3.2 doesn't
         # have some of the ones used by the later versions.
