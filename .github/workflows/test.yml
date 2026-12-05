@@ -25,14 +25,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: wx 3.3 x64 Release with wxrc
-            ref: v3.3.4
+          - name: wx 3.4 x64 Release with wxrc
+            ref: v3.4.0-rc1
             configuration: Release
             platform: x64
             projects: core
             wxrc: true
-          - name: wx 3.3 x64 Debug v143 C++20
-            ref: v3.3.4
+          - name: wx 3.4 x64 Debug v143 C++20
+            ref: v3.4.0-rc1
             configuration: Debug
             platform: x64
             projects: core
@@ -44,8 +44,8 @@ jobs:
             platform: Win32
             projects: core
           # Leave "projects" unspecified to build everything.
-          - name: wx 3.3 x64 DLL Release with everything and wxrc
-            ref: v3.3.4
+          - name: wx 3.4 x64 DLL Release with everything and wxrc
+            ref: v3.4.0-rc1
             configuration: DLL Release
             platform: x64
             wxrc: true
@@ -110,7 +110,7 @@ jobs:
         id: wx
         uses: ./
         with:
-          ref: v3.3.4
+          ref: v3.4.0-rc1
           configuration: Release
           platform: x64
           # Use the same parameters as for one of the builds above: using wxrc
