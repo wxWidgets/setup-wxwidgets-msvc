@@ -51,6 +51,7 @@ used instead.
 | `cxx-standard` | compiler default | C++ standard for building wxWidgets: `14`, `17`, `20` or `latest`. |
 | `projects` | all | Semicolon-separated list of `wx_vc17.sln` projects to build, in lower case, e.g. `core;html`. |
 | `submodules` | see below | Space-separated list of wxWidgets submodules to check out. |
+| `wxrc` | `false` | Set to `true` to also build `wxrc` resource compiler. |
 | `extra-paths` | none | Newline-separated list of additional paths to cache, relative to wxWidgets directory. |
 | `path` | `../wxWidgets` | Directory to put wxWidgets in, outside of the workspace by default. |
 | `cache-version` | `1` | Change this to ignore all the previously cached builds. |
@@ -92,6 +93,19 @@ empty or contains `stc`. The submodules which don't exist in the version being
 built are silently skipped, so the same value can be used with both newer and
 older wxWidgets versions.
 
+### `wxrc`
+
+When this is `true`, `wxrc` utility used for compiling XRC resources into C++
+code is built using the same configuration as the libraries and put into
+`bin` subdirectory of wxWidgets directory. This directory is added to `PATH`
+for the subsequent steps, so `wxrc` can be used in the project build commands
+directly and is also found by CMake `FindwxWidgets` module. Its full path is
+also available as `wxrc` output.
+
+If `projects` is not empty, `xml` library needed by `wxrc` is also built.
+When using one of the DLL configurations, the DLLs needed by `wxrc` are copied
+to the same `bin` directory.
+
 ### `extra-paths`
 
 Only the headers, libraries and property sheets are cached, so the cached
@@ -114,6 +128,7 @@ well.
 | --- | --- |
 | `wxwin` | Full path to wxWidgets directory, also available as `WXWIN` environment variable. |
 | `cache-hit` | `true` if wxWidgets was restored from the cache. |
+| `wxrc` | Full path to `wxrc.exe` if `wxrc` input was `true`, empty otherwise. |
 
 
 ## Caching

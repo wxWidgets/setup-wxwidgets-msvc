@@ -25,11 +25,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: wx 3.3 x64 Release
+          - name: wx 3.3 x64 Release with wxrc
             ref: v3.3.4
             configuration: Release
             platform: x64
             projects: core
+            wxrc: true
           - name: wx 3.3 x64 Debug v143 C++20
             ref: v3.3.4
             configuration: Debug
@@ -43,10 +44,11 @@ jobs:
             platform: Win32
             projects: core
           # Leave "projects" unspecified to build everything.
-          - name: wx 3.3 x64 DLL Release with everything
+          - name: wx 3.3 x64 DLL Release with everything and wxrc
             ref: v3.3.4
             configuration: DLL Release
             platform: x64
+            wxrc: true
             # The test project doesn't support DLL configurations.
             no_test_program: true
 
@@ -64,6 +66,7 @@ jobs:
           toolset: ${{ matrix.toolset }}
           cxx-standard: ${{ matrix.cxx-standard }}
           projects: ${{ matrix.projects }}
+          wxrc: ${{ matrix.wxrc || false }}
           # Always build wxWidgets instead of using the cache from the
           # previous run, as this is what we want to test.
           cache-version: ${{ github.run_id }}-${{ github.run_attempt }}
@@ -77,6 +80,13 @@ jobs:
           if (!(Get-ChildItem -Path $env:WXWIN/lib -Recurse -Filter 'wxmsw*_stc.lib')) {
             throw "wxSTC library not found."
           }
+
+      - name: Check wxrc
+        if: matrix.wxrc
+        shell: bash
+        run: |
+          wxrc --cpp-code --output="$RUNNER_TEMP/minimal_xrc.cpp" test/minimal.xrc
+          test -f "$RUNNER_TEMP/minimal_xrc.cpp"
 
       - name: Build and run test program
         if: ${{ !matrix.no_test_program }}
@@ -103,7 +113,10 @@ jobs:
           ref: v3.3.4
           configuration: Release
           platform: x64
+          # Use the same parameters as for one of the builds above: using wxrc
+          # also checks that it is restored from the cache correctly.
           projects: core
+          wxrc: true
           cache-version: ${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Check that the cache was used
@@ -111,6 +124,12 @@ jobs:
         run: |
           echo "::error::wxWidgets was not restored from the cache."
           exit 1
+
+      - name: Check wxrc
+        shell: bash
+        run: |
+          wxrc --cpp-code --output="$RUNNER_TEMP/minimal_xrc.cpp" test/minimal.xrc
+          test -f "$RUNNER_TEMP/minimal_xrc.cpp"
 
       - name: Build and run test program
         uses: ./.github/actions/run-test

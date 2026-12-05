@@ -52,6 +52,11 @@ inputs:
     default: >-
       src/zlib src/png src/jpeg src/tiff src/expat
       3rdparty/pcre 3rdparty/nanosvg 3rdparty/lunasvg 3rdparty/libwebp
+  wxrc:
+    description: >
+      Set to "true" to also build wxrc, the XRC resource compiler. It is put
+      in "bin" subdirectory of wxWidgets directory, which is added to PATH.
+    default: 'false'
   extra-paths:
     description: >
       Newline-separated list of paths (or glob patterns) relative to wxWidgets
@@ -75,6 +80,9 @@ outputs:
   cache-hit:
     description: '"true" if wxWidgets was restored from the cache.'
     value: ${{ steps.restore.outputs.cache-hit }}
+  wxrc:
+    description: Full path to wxrc.exe if it was built, empty otherwise.
+    value: ${{ steps.setup.outputs.wxrc }}
 
 runs:
   using: composite
@@ -93,6 +101,7 @@ runs:
         WX_PATH: ${{ inputs.path }}
         WX_CACHE_VERSION: ${{ inputs.cache-version }}
         WX_EXTRA_PATHS: ${{ inputs.extra-paths }}
+        WX_WXRC: ${{ inputs.wxrc }}
         WX_RUNNER_WORKSPACE: ${{ runner.workspace }}
       run: |
         set -euo pipefail
@@ -106,6 +115,14 @@ runs:
           ''|14|17|20|latest) ;;
           *)
             echo "::error::Unsupported C++ standard \"$WX_CXX_STD\"."
+            exit 1
+            ;;
+        esac
+
+        case "$WX_WXRC" in
+          true|false) ;;
+          *)
+            echo "::error::Invalid wxrc value \"$WX_WXRC\", must be \"true\" or \"false\"."
             exit 1
             ;;
         esac
@@ -147,6 +164,9 @@ runs:
         key="wx-msvc-v$WX_CACHE_VERSION-${RUNNER_OS}-${RUNNER_ARCH}-${WX_REPO/\//-}-$sha"
         key="$key-vs$vsver-${WX_TOOLSET:-default}-cxx${WX_CXX_STD:-default}"
         key="$key-$WX_PLATFORM-${WX_CONFIG// /_}-${projects//;/+}"
+        if [[ "$WX_WXRC" == true ]]; then
+          key="$key-wxrc"
+        fi
 
         # The extra paths affect what is cached, so they must be in the key.
         if [[ -n "$WX_EXTRA_PATHS" ]]; then
@@ -162,15 +182,29 @@ runs:
           for p in include lib wxwidgets.props 'build/msw/*.props' misc/msvc; do
             echo "$wxdir/$p"
           done
+          if [[ "$WX_WXRC" == true ]]; then
+            echo "$wxdir/bin"
+          fi
           while read -r p; do
             if [[ -n "$p" ]]; then
               echo "$wxdir/$p"
             fi
           done <<< "$WX_EXTRA_PATHS"
           echo "EOF_PATHS"
+          if [[ "$WX_WXRC" == true ]]; then
+            echo "wxrc=$(cygpath -w "$wxdir/bin/wxrc.exe")"
+          else
+            echo "wxrc="
+          fi
         } >> "$GITHUB_OUTPUT"
 
         echo "WXWIN=$(cygpath -w "$wxdir")" >> "$GITHUB_ENV"
+
+        # This only affects the subsequent steps, so it can be done even
+        # before wxrc is built or restored from the cache.
+        if [[ "$WX_WXRC" == true ]]; then
+          cygpath -w "$wxdir/bin" >> "$GITHUB_PATH"
+        fi
 
     - name: Restore wxWidgets from cache
       id: restore
@@ -238,6 +272,7 @@ runs:
         WX_TOOLSET: ${{ inputs.toolset }}
         WX_CXX_STD: ${{ inputs.cxx-standard }}
         WX_PROJECTS: ${{ inputs.projects }}
+        WX_WXRC: ${{ inputs.wxrc }}
       run: |
         # The C++ standard can only be changed by using wx_local.props, which
         # is imported by all wx projects. It is also imported by wxwidgets.props
@@ -258,12 +293,44 @@ runs:
 
         $props = "Configuration=$env:WX_CONFIG;Platform=$env:WX_PLATFORM"
         if ($env:WX_TOOLSET) { $props += ";PlatformToolset=$env:WX_TOOLSET" }
-        $targets = if ($env:WX_PROJECTS) { "-target:$env:WX_PROJECTS" } else { "-target:Build" }
-        msbuild -noLogo -maxCpuCount -verbosity:m "-property:$props" $targets wx_vc17.sln
-        $status = $LASTEXITCODE
 
-        Remove-Item -Path wx_local.props -ErrorAction Ignore
-        exit $status
+        # wxrc needs the base and xml libraries: base is always built, but
+        # xml must be explicitly added if not building everything.
+        $projects = $env:WX_PROJECTS
+        if ($projects -and $env:WX_WXRC -eq 'true' -and ($projects -split ';') -notcontains 'xml') {
+          $projects += ';xml'
+        }
+        $targets = if ($projects) { "-target:$projects" } else { "-target:Build" }
+
+        try {
+          msbuild -noLogo -maxCpuCount -verbosity:m "-property:$props" $targets wx_vc17.sln
+          if ($LASTEXITCODE -ne 0) { throw "Building wxWidgets failed." }
+
+          if ($env:WX_WXRC -eq 'true') {
+            # Build wxrc project directly, as wxrc_vc17.sln doesn't exist in
+            # all versions and the libraries it needs have been built above.
+            msbuild -noLogo -maxCpuCount -verbosity:m "-property:$props" ../../utils/wxrc/wxrc.vcxproj
+            if ($LASTEXITCODE -ne 0) { throw "Building wxrc failed." }
+
+            # Its output directory depends on the configuration, platform and
+            # possibly the toolset, so find it instead of hardcoding it, and
+            # copy it to a fixed location.
+            $wxrc = @(Get-ChildItem -Path ../../utils/wxrc -Recurse -Filter wxrc.exe)
+            if ($wxrc.Count -ne 1) {
+              throw "Expected to find exactly one wxrc.exe, found $($wxrc.Count)."
+            }
+
+            $bin = New-Item -ItemType Directory -Force -Path ../../bin
+            Copy-Item -Path $wxrc[0].FullName -Destination $bin.FullName
+
+            # When using DLL configurations, wxrc needs the DLLs it uses to
+            # be available, so put them alongside it.
+            Get-ChildItem -Path ../../lib -Recurse -Filter 'wxbase*.dll' |
+              Copy-Item -Destination $bin.FullName
+          }
+        } finally {
+          Remove-Item -Path wx_local.props -ErrorAction Ignore
+        }
 
     - name: Save wxWidgets to cache
       if: steps.restore.outputs.cache-hit != 'true'
